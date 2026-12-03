@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Keep this portfolio as one accessible, anchor-navigated page, with its sections in the index route and shared visual tokens in `src/styles.css` so navigation and styling stay consistent.
