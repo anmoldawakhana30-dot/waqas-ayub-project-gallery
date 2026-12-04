@@ -444,7 +444,7 @@ function SectionHeading({ id, children }: { id: string; children: string }) {
 function SocialLinks({ footer = false }: { footer?: boolean }) {
   const links: { label: string; href: string; icon: LucideIcon }[] = [
     { label: "GitHub", href: "https://github.com/waqas-ayub", icon: Github },
-    { label: "LinkedIn", href: "https://www.linkedin.com/", icon: Linkedin },
+    { label: "LinkedIn", href: "https://www.linkedin.com/in/waqas-ai-dev", icon: Linkedin },
     { label: "Email", href: "mailto:waqasayub793@gmail.com", icon: Mail },
   ];
 
