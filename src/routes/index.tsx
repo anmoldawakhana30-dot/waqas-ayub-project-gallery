@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity,
   ArrowUpRight,
@@ -19,7 +19,10 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
 import workspaceImage from "@/assets/developer-workspace.webp";
+import { getPortfolioContent } from "@/lib/admin.functions";
+import type { PortfolioContent, SocialLinks as PortfolioSocialLinks } from "@/lib/portfolio-data";
 
 const navigation = [
   { label: "Home", id: "home" },
@@ -29,96 +32,48 @@ const navigation = [
   { label: "Contact", id: "contact" },
 ];
 
-const skills = [
-  { name: "Python & Django / DRF", value: 90, icon: Code2 },
-  { name: "Celery, Redis & PostgreSQL", value: 85, icon: Activity },
-  { name: "AI Integration (Groq API, Whisper)", value: 85, icon: BrainCircuit },
-  { name: "React, Next.js & Tailwind CSS", value: 75, icon: Sparkles },
-];
-
-const projects: {
-  name: string;
-  stack: string;
-  description: string;
-  kind: string;
-  icon: LucideIcon;
-  href?: string;
-}[] = [
-  {
-    name: "AsyncPulse",
-    stack: "Django 5 · Celery 5 · Redis · PostgreSQL",
-    description: "An asynchronous task engine for dependable background work.",
-    kind: "asyncpulse",
-    icon: Activity,
-    href: "https://async-pulse.vercel.app",
-  },
-  {
-    name: "SonicText AI",
-    stack: "Groq API · Whisper",
-    description: "A focused studio for transcribing audio and video.",
-    kind: "sonictext",
-    icon: AudioLines,
-    href: "https://groq-magic-talk.lovable.app",
-  },
-  {
-    name: "Remote Hiring Platform",
-    stack: "Analytics · Search · Stripe · RAG",
-    description: "A remote recruitment platform with smarter discovery and invoicing.",
-    kind: "hiring",
-    icon: UsersRound,
-    href: "https://remotehirring.com",
-  },
-  {
-    name: "PakMart",
-    stack: "React · TypeScript · Tailwind · Supabase",
-    description: "A modern online storefront built for everyday shopping.",
-    kind: "pakmart",
-    icon: ShoppingBag,
-    href: "https://pakmartcom.lovable.app",
-  },
-  {
-    name: "SmartMedic AI",
-    stack: "AI · Medical imaging",
-    description: "An AI-powered web tool for X-ray analysis.",
-    kind: "smartmedic",
-    icon: HeartPulse,
-    href: "https://smartmedic-2.preview.emergentagent.com",
-  },
-  {
-    name: "AI Suite",
-    stack: "Big Binary Tech · AI applications",
-    description: "Media transcriber, coding assistant, virtual doctor, tutor, and image generator.",
-    kind: "aisuite",
-    icon: BrainCircuit,
-  },
-];
+const portfolioIcons: Record<string, LucideIcon> = {
+  Activity,
+  AudioLines,
+  BrainCircuit,
+  Code2,
+  HeartPulse,
+  ShoppingBag,
+  Sparkles,
+  UsersRound,
+};
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Waqas Ayub | Python & AI Developer" },
-      {
-        name: "description",
-        content:
-          "Portfolio of Waqas Ayub, a Python and AI developer building backend systems, asynchronous task engines, and practical AI-integrated applications.",
-      },
-      { property: "og:title", content: "Waqas Ayub | Python & AI Developer" },
-      {
-        property: "og:description",
-        content:
-          "Backend systems, asynchronous task engines, and practical AI-integrated applications by Waqas Ayub.",
-      },
+  loader: () => getPortfolioContent(),
+  head: ({ loaderData }) => {
+    const name = loaderData?.profile.name ?? "Waqas Ayub";
+    const role = loaderData?.profile.roleSubtitle ?? "Python & AI Developer";
+    const description = `Portfolio of ${name}, a ${role} building backend systems, asynchronous task engines, and practical AI-integrated applications.`;
+    const photoUrl = loaderData?.profile.photoDisplayUrl ?? "";
+    const meta = [
+      { title: `${name} | ${role}` },
+      { name: "description", content: description },
+      { property: "og:title", content: `${name} | ${role}` },
+      { property: "og:description", content: description },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+    ];
+    if (photoUrl.startsWith("https://")) {
+      meta.push({ property: "og:image", content: photoUrl }, { name: "twitter:image", content: photoUrl });
+    }
+    return { meta };
+  },
   component: Portfolio,
 });
 
 function Portfolio() {
+  const { profile, skills, projects } = Route.useLoaderData() as PortfolioContent;
   const [activeSection, setActiveSection] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [contactStatus, setContactStatus] = useState("");
+  const [sending, setSending] = useState(false);
+  const nameParts = profile.name.trim().split(/\s+/);
+  const firstName = nameParts[0] || profile.name;
 
   useEffect(() => {
     const sections = navigation
@@ -139,21 +94,44 @@ function Portfolio() {
     return () => observer.disconnect();
   }, []);
 
-  function handleContactSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleContactSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const name = formData.get("name");
     const email = formData.get("email");
     const message = formData.get("message");
 
-    if (typeof name !== "string" || typeof email !== "string" || typeof message !== "string") {
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof message !== "string" ||
+      !name.trim() ||
+      !email.trim() ||
+      !message.trim()
+    ) {
       return;
     }
 
-    const subject = encodeURIComponent(`Portfolio enquiry from ${name.trim()}`);
-    const body = encodeURIComponent(`${message.trim()}\n\nFrom: ${name.trim()} <${email.trim()}>`);
-    setContactStatus("Your email app is opening with your message ready to send.");
-    window.location.href = `mailto:waqasayub793@gmail.com?subject=${subject}&body=${body}`;
+    setSending(true);
+    setContactStatus("");
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    const cleanMessage = message.trim();
+    const { error } = await supabase.from("contact_messages").insert({
+      name: cleanName,
+      email: cleanEmail,
+      message: cleanMessage,
+    });
+    if (error) {
+      setContactStatus("Your message could not be saved. Please try again or email directly.");
+      setSending(false);
+      return;
+    }
+    const subject = encodeURIComponent(`Portfolio enquiry from ${cleanName}`);
+    const body = encodeURIComponent(`${cleanMessage}\n\nFrom: ${cleanName} <${cleanEmail}>`);
+    setContactStatus("Message saved. Your email app is opening with a copy ready to send.");
+    setSending(false);
+    window.location.href = `mailto:${profile.socialLinks.email}?subject=${subject}&body=${body}`;
   }
 
   return (
@@ -161,7 +139,7 @@ function Portfolio() {
       <header className="site-header">
         <div className="site-header__inner">
           <a className="wordmark" href="#home" onClick={() => setMenuOpen(false)}>
-            Waqas<span>.</span>
+            {firstName}<span>.</span>
           </a>
           <Button
             className="menu-toggle"
@@ -202,24 +180,37 @@ function Portfolio() {
               <h1 className="hero-title" id="hero-title">
                 <span>Hi,</span>
                 <span>
-                  I&apos;m <span className="text-brand">Waqas</span>
+                  I&apos;m <span className="text-brand">{firstName}</span>
                 </span>
-                <span className="hero-title__role">Python &amp; AI Developer</span>
+                <span className="hero-title__role">{profile.roleSubtitle}</span>
               </h1>
-              <Button asChild size="lg" className="hero-cta">
-                <a href="#contact">
-                  Contact <ArrowUpRight aria-hidden="true" />
-                </a>
-              </Button>
-              <SocialLinks />
+              <div className="hero-actions">
+                <Button asChild size="lg" className="hero-cta">
+                  <a href="#contact">
+                    Contact <ArrowUpRight aria-hidden="true" />
+                  </a>
+                </Button>
+                {profile.resumeUrl ? (
+                  <Button asChild size="lg" variant="outline" className="resume-cta">
+                    <a href={profile.resumeUrl} target="_blank" rel="noreferrer">
+                      Resume <ArrowUpRight aria-hidden="true" />
+                    </a>
+                  </Button>
+                ) : null}
+              </div>
+              <SocialLinks links={profile.socialLinks} />
             </div>
-            <div className="hero-art" role="img" aria-label="Illustrated portrait placeholder for Waqas Ayub">
-              <div className="hero-art__blob">
-                <div className="hero-art__portrait">
-                  <span className="portrait-head" />
-                  <span className="portrait-body" />
-                  <span className="portrait-monogram">W</span>
-                </div>
+            <div className="hero-art" role="img" aria-label={`Portrait of ${profile.name}`}>
+              <div className={`hero-art__blob${profile.photoDisplayUrl ? " hero-art__blob--photo" : ""}`}>
+                {profile.photoDisplayUrl ? (
+                  <img className="hero-art__photo" src={profile.photoDisplayUrl} alt="" />
+                ) : (
+                  <div className="hero-art__portrait">
+                    <span className="portrait-head" />
+                    <span className="portrait-body" />
+                    <span className="portrait-monogram">{firstName.slice(0, 1).toUpperCase()}</span>
+                  </div>
+                )}
               </div>
               <span className="hero-art__spark hero-art__spark--one" />
               <span className="hero-art__spark hero-art__spark--two" />
@@ -235,25 +226,25 @@ function Portfolio() {
           <div className="content-width">
             <SectionHeading id="about-title">About</SectionHeading>
             <div className="about-grid">
-              <div className="about-portrait" role="img" aria-label="Waqas Ayub portrait placeholder">
-                <div className="about-portrait__frame">
-                  <span className="about-portrait__orbit" />
-                  <span className="about-portrait__head" />
-                  <span className="about-portrait__shoulders" />
-                  <span className="about-portrait__initials">WA</span>
-                  <span className="about-portrait__index">PYTHON / AI</span>
+              <div className="about-portrait" role="img" aria-label={`Portrait of ${profile.name}`}>
+                <div className={`about-portrait__frame${profile.photoDisplayUrl ? " about-portrait__frame--photo" : ""}`}>
+                  {profile.photoDisplayUrl ? (
+                    <img className="about-portrait__image" src={profile.photoDisplayUrl} alt="" />
+                  ) : (
+                    <>
+                      <span className="about-portrait__orbit" />
+                      <span className="about-portrait__head" />
+                      <span className="about-portrait__shoulders" />
+                      <span className="about-portrait__initials">{profile.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()}</span>
+                    </>
+                  )}
+                  <span className="about-portrait__index">{profile.roleSubtitle}</span>
                 </div>
               </div>
               <div className="about-copy">
                 <p className="eyebrow">A little about me</p>
-                <h3>I&apos;m Waqas Ayub</h3>
-                <p>
-                  BS Computer Science graduate and Certified Python Specialist (Certiport / Pearson
-                  VUE). Completed the NAVTTC-sponsored Advanced Python Programming &amp; Applications
-                  course at Arfa Karim Technology Incubator and a technical internship at Big Binary
-                  Tech. Experienced in building backend systems, asynchronous task engines, and
-                  practical AI-integrated web applications.
-                </p>
+                <h3>I&apos;m {profile.name}</h3>
+                <p>{profile.aboutBio}</p>
                 <a className="text-link" href="#work">
                   Explore my work <ArrowUpRight aria-hidden="true" />
                 </a>
@@ -274,8 +265,8 @@ function Portfolio() {
                   databases, and AI-powered applications.
                 </p>
                 <div className="skill-list">
-                  {skills.map((skill) => {
-                    const SkillIcon = skill.icon;
+                    {skills.map((skill) => {
+                    const SkillIcon = portfolioIcons[skill.icon] ?? Code2;
                     return (
                       <div className="skill-row" key={skill.name}>
                         <div className="skill-row__top">
@@ -293,7 +284,7 @@ function Portfolio() {
                           aria-valuemax={100}
                           aria-valuenow={skill.value}
                         >
-                          <span className={`skill-track__fill skill-track__fill--${skill.value}`} />
+                          <span className="skill-track__fill" style={{ width: `${skill.value}%` }} />
                         </div>
                       </div>
                     );
@@ -321,11 +312,14 @@ function Portfolio() {
             <SectionHeading id="work-title">Work</SectionHeading>
             <div className="project-grid">
               {projects.map((project, index) => {
-                const ProjectIcon = project.icon;
+                const ProjectIcon = portfolioIcons[project.icon] ?? Code2;
                 return (
                   <article className="project-card" key={project.name}>
                     <div className={`project-card__preview project-card__preview--${project.kind}`}>
-                      <div className="preview-window" aria-hidden="true">
+                      {project.displayImageUrl ? (
+                        <img className="project-preview-image" src={project.displayImageUrl} alt={`${project.name} project preview`} loading="lazy" />
+                      ) : (
+                        <div className="preview-window" aria-hidden="true">
                         <div className="preview-window__top">
                           <i /> <i /> <i />
                           <span>{project.kind}.app</span>
@@ -344,11 +338,12 @@ function Portfolio() {
                             </div>
                           </div>
                         </div>
-                      </div>
+                        </div>
+                      )}
                       <div className="project-card__overlay">
                         <span className="project-card__overlay-title">{project.name}</span>
                         <span className="project-card__overlay-stack">{project.stack}</span>
-                        {project.href ? (
+                        {project.liveUrl ? (
                           <span className="project-card__overlay-action">
                             View project <ArrowUpRight aria-hidden="true" />
                           </span>
@@ -359,17 +354,18 @@ function Portfolio() {
                     <div className="project-card__details">
                       <div className="project-card__title-row">
                         <h3>{project.name}</h3>
-                        {project.href ? (
-                          <a
-                            className="project-card__link"
-                            href={project.href}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Open ${project.name}`}
-                          >
-                            <ArrowUpRight aria-hidden="true" />
-                          </a>
-                        ) : null}
+                        <div className="project-card__links">
+                          {project.liveUrl ? (
+                            <a className="project-card__link" href={project.liveUrl} target="_blank" rel="noreferrer" aria-label={`Open ${project.name} live site`}>
+                              <ArrowUpRight aria-hidden="true" />
+                            </a>
+                          ) : null}
+                          {project.githubUrl ? (
+                            <a className="project-card__link" href={project.githubUrl} target="_blank" rel="noreferrer" aria-label={`Open ${project.name} on GitHub`}>
+                              <Github aria-hidden="true" />
+                            </a>
+                          ) : null}
+                        </div>
                       </div>
                       <p className="project-card__stack">{project.stack}</p>
                       <p className="project-card__description">{project.description}</p>
@@ -386,12 +382,12 @@ function Portfolio() {
             <SectionHeading id="contact-title">Contact</SectionHeading>
             <div className="contact-intro">
               <p>Have a project in mind? Let&apos;s talk.</p>
-              <a href="mailto:waqasayub793@gmail.com">waqasayub793@gmail.com</a>
+              <a href={`mailto:${profile.socialLinks.email}`}>{profile.socialLinks.email}</a>
             </div>
             <form className="contact-form" onSubmit={handleContactSubmit}>
               <label className="form-field">
                 <span>Name</span>
-                <input autoComplete="name" name="name" placeholder="Your name" required />
+                <input autoComplete="name" name="name" placeholder="Your name" maxLength={120} required />
               </label>
               <label className="form-field">
                 <span>Email</span>
@@ -400,19 +396,20 @@ function Portfolio() {
                   name="email"
                   type="email"
                   placeholder="you@example.com"
+                  maxLength={320}
                   required
                 />
               </label>
               <label className="form-field">
                 <span>Message</span>
-                <textarea name="message" placeholder="Tell me a little about it..." rows={5} required />
+                <textarea name="message" placeholder="Tell me a little about it..." rows={5} maxLength={5000} required />
               </label>
               <div className="contact-form__bottom">
                 <p className="contact-form__status" role="status" aria-live="polite">
                   {contactStatus}
                 </p>
-                <Button type="submit" size="lg" className="send-button">
-                  Send <ArrowUpRight aria-hidden="true" />
+                <Button type="submit" size="lg" className="send-button" disabled={sending}>
+                  {sending ? "Saving…" : "Send"} <ArrowUpRight aria-hidden="true" />
                 </Button>
               </div>
             </form>
@@ -422,11 +419,12 @@ function Portfolio() {
 
       <footer className="site-footer">
         <a className="site-footer__wordmark" href="#home">
-          Waqas<span>.</span>
+          {firstName}<span>.</span>
         </a>
-        <p>Python &amp; AI Developer</p>
-        <SocialLinks footer />
-        <small>© 2026 Waqas Ayub. All rights reserved</small>
+        <p>{profile.roleSubtitle}</p>
+        <SocialLinks links={profile.socialLinks} footer />
+        <small>© 2026 {profile.name}. All rights reserved</small>
+        <Link className="site-footer__admin-link" to="/admin">Admin</Link>
       </footer>
     </div>
   );
@@ -441,11 +439,11 @@ function SectionHeading({ id, children }: { id: string; children: string }) {
   );
 }
 
-function SocialLinks({ footer = false }: { footer?: boolean }) {
+function SocialLinks({ links, footer = false }: { links: PortfolioSocialLinks; footer?: boolean }) {
   const links: { label: string; href: string; icon: LucideIcon }[] = [
-    { label: "GitHub", href: "https://github.com/waqas-ayub", icon: Github },
-    { label: "LinkedIn", href: "https://www.linkedin.com/in/waqas-ai-dev", icon: Linkedin },
-    { label: "Email", href: "mailto:waqasayub793@gmail.com", icon: Mail },
+    { label: "GitHub", href: links.github, icon: Github },
+    { label: "LinkedIn", href: links.linkedin, icon: Linkedin },
+    { label: "Email", href: `mailto:${links.email}`, icon: Mail },
   ];
 
   return (

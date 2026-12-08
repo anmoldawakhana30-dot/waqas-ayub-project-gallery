@@ -31,6 +31,7 @@ import {
   deleteAdminMessage,
   getAdminMessages,
   getAdminPortfolio,
+  getAdminStatus,
   saveAdminPortfolio,
   uploadAdminImage,
 } from "@/lib/admin.functions";
@@ -56,7 +57,7 @@ const tabs: { id: AdminTab; label: string; icon: LucideIcon }[] = [
 ];
 
 export const Route = createFileRoute("/admin")({
-  loader: () => import("@/lib/admin.functions").then(({ getAdminStatus }) => getAdminStatus()),
+  loader: () => getAdminStatus(),
   head: () => ({
     meta: [
       { title: "Admin | Waqas Ayub Portfolio" },
